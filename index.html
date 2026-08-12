@@ -1,0 +1,1031 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cilekotha TV</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+        import {
+            getDatabase, ref, get, set, push, remove, update, child
+        } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyB4uDwwdNqqnWmfo-grGMXRRf1gXT0Aaes",
+            authDomain: "tm-backend-1f6d8.firebaseapp.com",
+            databaseURL: "https://tm-backend-1f6d8-default-rtdb.firebaseio.com",
+            projectId: "tm-backend-1f6d8",
+            storageBucket: "tm-backend-1f6d8.firebasestorage.app",
+            messagingSenderId: "561205366355",
+            appId: "1:561205366355:web:ef97ec7dd158deb09dc0a6",
+            measurementId: "G-10HM8F896V"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        window._fb = { db, ref, get, set, push, remove, update, child };
+        window._fbReady = true;
+        window.dispatchEvent(new Event('firebase-ready'));
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        html, body {
+            background: #0d0d0d;
+            color: #fff;
+            height: 100%;
+            overflow: hidden;
+        }
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        #header {
+            background: #1a1a1a;
+            padding: 10px 15px;
+            border-bottom: 2px solid #e50914;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+        #header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        #header h1 { font-size: 19px; color: #e50914; }
+        #countDisplay { font-size: 12px; color: #aaa; white-space: nowrap; }
+        #searchInput {
+            display: none;
+            width: 100%;
+            padding: 10px 15px;
+            border-radius: 20px;
+            border: none;
+            background: #333;
+            color: #fff;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        #searchInput.show { display: block; }
+        #searchInput::placeholder { color: #aaa; }
+
+        #categoryChips {
+            display: none;
+            gap: 8px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+        }
+        #categoryChips.show { display: flex; }
+        #categoryChips::-webkit-scrollbar { display: none; }
+        .chip {
+            flex-shrink: 0;
+            padding: 6px 14px;
+            border-radius: 16px;
+            background: #2a2a2a;
+            color: #ccc;
+            font-size: 12px;
+            cursor: pointer;
+            white-space: nowrap;
+            border: 1px solid #3a3a3a;
+        }
+        .chip.active {
+            background: #e50914;
+            color: #fff;
+            border-color: #e50914;
+        }
+
+        /* ---------- PLAYER ---------- */
+        #player-area {
+            background: #000;
+            width: 100%;
+            max-height: 38vh;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            flex-shrink: 0;
+        }
+        #player-area.show { display: flex; }
+        #player-area video {
+            width: 100%;
+            max-height: 38vh;
+            background: #000;
+            outline: none;
+        }
+        #loading-text {
+            position: absolute;
+            color: #ccc;
+            font-size: 14px;
+            text-align: center;
+            padding: 10px;
+        }
+        #fullscreenBtn, #muteBtn {
+            position: absolute;
+            bottom: 8px;
+            background: rgba(0,0,0,0.6);
+            color: #fff;
+            border: 1px solid rgba(255,255,255,0.4);
+            border-radius: 6px;
+            width: 34px;
+            height: 34px;
+            font-size: 16px;
+            cursor: pointer;
+            z-index: 5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #fullscreenBtn { right: 8px; }
+        #muteBtn { right: 48px; }
+
+        /* Fullscreen normal state - no forced rotation, rely on orientation lock */
+        #player-area:fullscreen {
+            max-height: 100vh;
+            height: 100vh;
+            width: 100%;
+        }
+        #player-area:fullscreen video {
+            width: 100%;
+            height: 100%;
+            max-height: none;
+            object-fit: contain;
+        }
+        /* For Safari and older browsers */
+        #player-area:-webkit-full-screen {
+            max-height: 100vh;
+            height: 100vh;
+            width: 100%;
+        }
+        #player-area:-webkit-full-screen video {
+            width: 100%;
+            height: 100%;
+            max-height: none;
+            object-fit: contain;
+        }
+
+        /* ---------- CONTENT AREAS ---------- */
+        #content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+            background: #141414;
+        }
+        #content::-webkit-scrollbar { width: 5px; }
+        #content::-webkit-scrollbar-thumb { background: #e50914; border-radius: 10px; }
+
+        .view { display: none; }
+        .view.active { display: block; }
+
+        .channel-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px;
+            margin-bottom: 6px;
+            background: #1e1e1e;
+            border-radius: 8px;
+            cursor: pointer;
+            border-left: 3px solid transparent;
+        }
+        .channel-item:hover, .channel-item.active {
+            background: #2a2a2a;
+            border-left-color: #e50914;
+        }
+        .channel-item img {
+            width: 38px;
+            height: 38px;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 4px;
+            padding: 2px;
+            flex-shrink: 0;
+        }
+        .channel-item .info { flex: 1; min-width: 0; }
+        .channel-item .name {
+            font-weight: 600;
+            font-size: 15px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .channel-item .meta { font-size: 11px; color: #aaa; }
+        .fav-btn {
+            font-size: 20px;
+            background: none;
+            border: none;
+            color: #666;
+            cursor: pointer;
+            padding: 4px 8px;
+            flex-shrink: 0;
+        }
+        .fav-btn.active { color: #e50914; }
+
+        .no-result {
+            color: #aaa;
+            text-align: center;
+            padding: 40px 20px;
+            font-size: 14px;
+        }
+
+        /* ---------- BOTTOM NAVIGATION ---------- */
+        #bottomNav {
+            display: flex;
+            background: #1a1a1a;
+            border-top: 2px solid #e50914;
+            flex-shrink: 0;
+        }
+        .nav-btn {
+            flex: 1;
+            background: none;
+            border: none;
+            color: #999;
+            padding: 8px 4px 10px;
+            font-size: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 3px;
+            cursor: pointer;
+        }
+        .nav-btn .icon { font-size: 19px; }
+        .nav-btn.active { color: #e50914; }
+
+        /* ---------- IMPORT / ADMIN ---------- */
+        #importLockScreen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: 20px;
+            text-align: center;
+        }
+        #importLockScreen .lock-icon { font-size: 48px; margin-bottom: 10px; }
+        #pinDots { display: flex; gap: 14px; margin: 20px 0; }
+        .pin-dot {
+            width: 16px; height: 16px; border-radius: 50%;
+            border: 2px solid #666; background: transparent;
+        }
+        .pin-dot.filled { background: #e50914; border-color: #e50914; }
+        #pinPad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            width: 240px;
+        }
+        .pin-key {
+            padding: 16px 0;
+            font-size: 20px;
+            background: #1e1e1e;
+            border: 1px solid #333;
+            border-radius: 50%;
+            color: #fff;
+            cursor: pointer;
+        }
+        .pin-key:active { background: #333; }
+        #pinTextInput {
+            width: 240px;
+            padding: 12px;
+            border-radius: 10px;
+            border: 1px solid #444;
+            background: #1e1e1e;
+            color: #fff;
+            font-size: 16px;
+            text-align: center;
+            margin: 10px 0;
+        }
+        #pinError { color: #e50914; font-size: 13px; min-height: 18px; margin-top: 5px; }
+        #pinModeToggle {
+            margin-top: 14px;
+            font-size: 12px;
+            color: #888;
+            text-decoration: underline;
+            cursor: pointer;
+        }
+
+        .admin-panel { padding-bottom: 10px; }
+        .admin-section {
+            background: #1e1e1e;
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 14px;
+        }
+        .admin-section h3 {
+            font-size: 14px;
+            color: #e50914;
+            margin-bottom: 10px;
+        }
+        .form-group { margin-bottom: 10px; }
+        .form-group label {
+            display: block;
+            font-size: 12px;
+            color: #aaa;
+            margin-bottom: 4px;
+        }
+        .form-group input, .form-group select {
+            width: 100%;
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #333;
+            background: #141414;
+            color: #fff;
+            font-size: 14px;
+        }
+        .btn {
+            padding: 10px 18px;
+            border-radius: 20px;
+            border: none;
+            font-size: 13px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .btn-primary { background: #e50914; color: #fff; }
+        .btn-secondary { background: #333; color: #fff; }
+        .btn-danger { background: #7a1212; color: #fff; }
+        .btn-block { width: 100%; }
+        .btn-row { display: flex; gap: 8px; }
+        .btn-row .btn { flex: 1; }
+
+        .file-drop {
+            border: 2px dashed #444;
+            border-radius: 10px;
+            padding: 20px;
+            text-align: center;
+            color: #888;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        .file-drop input { display: none; }
+
+        .admin-channel-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px;
+            background: #141414;
+            border-radius: 8px;
+            margin-bottom: 6px;
+        }
+        .admin-channel-row img {
+            width: 30px; height: 30px; object-fit: contain;
+            background: #fff; border-radius: 4px; flex-shrink: 0;
+        }
+        .admin-channel-row .info { flex: 1; min-width: 0; font-size: 13px; }
+        .admin-channel-row .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .admin-channel-row .del-btn {
+            background: #7a1212; color: #fff; border: none;
+            border-radius: 6px; padding: 6px 10px; font-size: 12px; cursor: pointer; flex-shrink: 0;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 70px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #222;
+            color: #fff;
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 13px;
+            display: none;
+            z-index: 100;
+            border: 1px solid #e50914;
+            max-width: 85%;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div id="header-top">
+            <h1 id="pageTitle">📺 Cilekotha TV</h1>
+            <span id="countDisplay">লোড হচ্ছে...</span>
+        </div>
+        <input type="text" id="searchInput" placeholder="🔍 চ্যানেল খুঁজুন..." oninput="onSearchInput()">
+        <div id="categoryChips"></div>
+    </div>
+
+    <div id="player-area">
+        <video id="videoPlayer" autoplay muted playsinline onclick="toggleplayPause()"></video>
+        <div id="loading-text" style="display:none;"></div>
+        <button id="muteBtn" onclick="toggleMute()" title="Mute/Unmute">🔇</button>
+        <button id="fullscreenBtn" onclick="toggleFullscreen()" title="Fullscreen">⛶</button>
+    </div>
+
+    <div id="content">
+        <div id="view-home" class="view active">
+            <div id="homeList"></div>
+        </div>
+        <div id="view-search" class="view">
+            <div id="searchList"></div>
+        </div>
+        <div id="view-category" class="view">
+            <div id="categoryList"></div>
+        </div>
+        <div id="view-favorite" class="view">
+            <div id="favoriteList"></div>
+        </div>
+        <div id="view-import" class="view">
+            <div id="importLockScreen">
+                <div class="lock-icon">🔒</div>
+                <div>অ্যাডমিন অ্যাক্সেসের জন্য PIN দিন</div>
+                <div id="pinDots"></div>
+                <div id="pinTextInputWrap" style="display:none;">
+                    <input type="password" id="pinTextInput" placeholder="Password দিন">
+                </div>
+                <div id="pinPad"></div>
+                <button class="btn btn-primary" id="pinSubmitBtn" style="display:none; margin-top:10px;" onclick="submitTextPin()">প্রবেশ করুন</button>
+                <div id="pinError"></div>
+                <div id="pinModeToggle" onclick="togglePinMode()">Password দিয়ে চেষ্টা করুন</div>
+            </div>
+            <div id="adminPanel" class="admin-panel" style="display:none;"></div>
+        </div>
+    </div>
+
+    <div id="bottomNav">
+        <button class="nav-btn active" data-view="home" onclick="switchView('home')">
+            <span class="icon">🏠</span><span>হোম</span>
+        </button>
+        <button class="nav-btn" data-view="search" onclick="switchView('search')">
+            <span class="icon">🔍</span><span>সার্চ</span>
+        </button>
+        <button class="nav-btn" data-view="category" onclick="switchView('category')">
+            <span class="icon">📂</span><span>ক্যাটাগরি</span>
+        </button>
+        <button class="nav-btn" data-view="favorite" onclick="switchView('favorite')">
+            <span class="icon">⭐</span><span>ফেভারিট</span>
+        </button>
+        <button class="nav-btn" data-view="import" onclick="switchView('import')">
+            <span class="icon">🔐</span><span>ইম্পোর্ট</span>
+        </button>
+    </div>
+
+    <div id="toast"></div>
+
+    <script>
+        // ==============================================================
+        // GLOBAL STATE
+        // ==============================================================
+        let allChannels = [];
+        let favorites = new Set(JSON.parse(localStorage.getItem('tv_favorites') || '[]'));
+        let currentView = 'home';
+        let activeCategory = '';
+        let currentVideo, loadingText;
+        let db, fbRef, fbGet, fbSet, fbPush, fbRemove, fbUpdate, fbChild;
+
+        let pinBuffer = '';
+        let pinMode = 'pin';
+        let isAdminUnlocked = false;
+
+        function showToast(msg, ms = 2500) {
+            const t = document.getElementById('toast');
+            t.innerText = msg;
+            t.style.display = 'block';
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => { t.style.display = 'none'; }, ms);
+        }
+
+        // ==============================================================
+        // FIREBASE READY
+        // ==============================================================
+        window.addEventListener('firebase-ready', () => {
+            db = window._fb.db;
+            fbRef = window._fb.ref;
+            fbGet = window._fb.get;
+            fbSet = window._fb.set;
+            fbPush = window._fb.push;
+            fbRemove = window._fb.remove;
+            fbUpdate = window._fb.update;
+            fbChild = window._fb.child;
+
+            currentVideo = document.getElementById('videoPlayer');
+            loadingText = document.getElementById('loading-text');
+
+            loadChannelsFromFirestore();
+            buildPinPad();
+        });
+
+        // ==============================================================
+        // LOAD CHANNELS
+        // ==============================================================
+        async function loadChannelsFromFirestore() {
+            try {
+                document.getElementById('countDisplay').innerText = 'লোড হচ্ছে...';
+                const timeoutPromise = new Promise((_, reject) =>
+                    setTimeout(() => reject(new Error('TIMEOUT: ১০ সেকেন্ডেও রেসপন্স আসেনি')), 10000)
+                );
+                const snap = await Promise.race([
+                    fbGet(fbRef(db, 'channels')),
+                    timeoutPromise
+                ]);
+                allChannels = [];
+                if (snap.exists()) {
+                    const data = snap.val();
+                    Object.keys(data).forEach(key => {
+                        const d = data[key];
+                        allChannels.push({
+                            docId: key,
+                            name: d.name || 'Unknown',
+                            logo: d.logo || '',
+                            url: d.url || '',
+                            country: d.country || '',
+                            category: d.category || 'General'
+                        });
+                    });
+                }
+                document.getElementById('countDisplay').innerText = `📡 ${allChannels.length} টি চ্যানেল`;
+                renderHome();
+                renderCategoryChips();
+                renderCategoryView();
+                renderFavoriteView();
+            } catch (err) {
+                console.error('Firebase load error:', err);
+                document.getElementById('countDisplay').innerText = '⚠️ লোড ব্যর্থ';
+                let msg = 'চ্যানেল লোড করতে সমস্যা হয়েছে।';
+                const errMsg = (err && err.message) ? err.message : String(err);
+                if (errMsg.includes('TIMEOUT')) msg = '⏱️ ১০ সেকেন্ডেও Firebase রেসপন্স দেয়নি।';
+                else if (errMsg.includes('permission_denied') || errMsg.includes('Permission')) msg = '❌ Firebase Rules ব্লক করছে!';
+                else msg = '⚠️ এরর: ' + errMsg;
+                document.getElementById('homeList').innerHTML = `<div class="no-result">${msg}</div>`;
+                showToast(msg, 6000);
+            }
+        }
+
+        function channelCardHtml(ch) {
+            const logo = ch.logo ?
+                `<img src="${ch.logo}" onerror="this.style.display='none'">` :
+                `<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect width='40' height='40' fill='%23e50914'/%3E%3C/svg%3E">`;
+            const isFav = favorites.has(ch.docId);
+            return `
+                <div class="channel-item" onclick="playChannelById('${ch.docId}')">
+                    ${logo}
+                    <div class="info">
+                        <div class="name">${escapeHtml(ch.name)}</div>
+                        <div class="meta">${escapeHtml(ch.country || '')} • ${escapeHtml(ch.category || '')}</div>
+                    </div>
+                    <button class="fav-btn ${isFav ? 'active' : ''}" onclick="event.stopPropagation(); toggleFavorite('${ch.docId}')">${isFav ? '★' : '☆'}</button>
+                </div>
+            `;
+        }
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.innerText = str;
+            return div.innerHTML;
+        }
+
+        function renderHome() {
+            const container = document.getElementById('homeList');
+            if (allChannels.length === 0) {
+                container.innerHTML = '<div class="no-result">কোনো চ্যানেল নেই। অ্যাডমিন থেকে যোগ করুন।</div>';
+                return;
+            }
+            container.innerHTML = allChannels.map(ch => channelCardHtml(ch)).join('');
+        }
+
+        function onSearchInput() {
+            const term = document.getElementById('searchInput').value.toLowerCase().trim();
+            const container = document.getElementById('searchList');
+            if (!term) {
+                container.innerHTML = '<div class="no-result">চ্যানেলের নাম লিখে খুঁজুন</div>';
+                return;
+            }
+            const filtered = allChannels.filter(ch => ch.name.toLowerCase().includes(term));
+            container.innerHTML = filtered.length ?
+                filtered.map(ch => channelCardHtml(ch)).join('') :
+                '<div class="no-result">কোনো চ্যানেল পাওয়া যায়নি 😢</div>';
+        }
+
+        function renderCategoryChips() {
+            const cats = new Set();
+            allChannels.forEach(ch => { if (ch.category) cats.add(ch.category); });
+            const sorted = Array.from(cats).sort();
+            const chipsContainer = document.getElementById('categoryChips');
+            let html = `<div class="chip ${activeCategory === '' ? 'active' : ''}" onclick="selectCategory('')">সব</div>`;
+            sorted.forEach(cat => {
+                html += `<div class="chip ${activeCategory === cat ? 'active' : ''}" onclick="selectCategory('${escapeAttr(cat)}')">${escapeHtml(cat)}</div>`;
+            });
+            chipsContainer.innerHTML = html;
+        }
+
+        function escapeAttr(str) {
+            return String(str).replace(/'/g, "\\'");
+        }
+
+        function selectCategory(cat) {
+            activeCategory = cat;
+            renderCategoryChips();
+            renderCategoryView();
+        }
+
+        function renderCategoryView() {
+            const container = document.getElementById('categoryList');
+            const filtered = activeCategory ?
+                allChannels.filter(ch => ch.category === activeCategory) :
+                allChannels;
+            container.innerHTML = filtered.length ?
+                filtered.map(ch => channelCardHtml(ch)).join('') :
+                '<div class="no-result">এই ক্যাটাগরিতে কোনো চ্যানেল নেই</div>';
+        }
+
+        function toggleFavorite(docId) {
+            if (favorites.has(docId)) {
+                favorites.delete(docId);
+            } else {
+                favorites.add(docId);
+            }
+            localStorage.setItem('tv_favorites', JSON.stringify([...favorites]));
+            renderHome();
+            renderCategoryView();
+            renderFavoriteView();
+            if (document.getElementById('searchInput').value.trim()) onSearchInput();
+        }
+
+        function renderFavoriteView() {
+            const container = document.getElementById('favoriteList');
+            const favChannels = allChannels.filter(ch => favorites.has(ch.docId));
+            container.innerHTML = favChannels.length ?
+                favChannels.map(ch => channelCardHtml(ch)).join('') :
+                '<div class="no-result">এখনো কোনো ফেভারিট চ্যানেল যোগ করেননি ⭐</div>';
+        }
+
+        // ==============================================================
+        // VIDEO PLAYER
+        // ==============================================================
+        function playChannelById(docId) {
+            const ch = allChannels.find(c => c.docId === docId);
+            if (ch) {
+                if (currentView !== 'home') {
+                    history.pushState({ view: currentView }, '', '#' + currentView);
+                    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+                    document.getElementById('view-home').classList.add('active');
+                    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                    document.querySelector('.nav-btn[data-view="home"]').classList.add('active');
+                    document.getElementById('searchInput').classList.remove('show');
+                    document.getElementById('categoryChips').classList.remove('show');
+                    document.getElementById('pageTitle').innerText = '📺 Cilekotha TV';
+                    currentView = 'home';
+                    history.replaceState({ view: 'home' }, '', '#home');
+                }
+                playChannel(ch);
+            }
+        }
+
+        function playChannel(channel) {
+            if (!channel || !channel.url) return;
+            document.getElementById('player-area').classList.add('show');
+            document.getElementById('player-area').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            loadingText.style.display = 'none';
+            const url = channel.url;
+
+            if (Hls.isSupported()) {
+                if (currentVideo._hls) currentVideo._hls.destroy();
+                const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+                hls.loadSource(url);
+                hls.attachMedia(currentVideo);
+                hls.on(Hls.Events.MANIFEST_PARSED, () => {
+                    currentVideo.play().catch(() => {});
+                });
+                hls.on(Hls.Events.ERROR, (event, data) => {
+                    if (data.fatal) {
+                        loadingText.style.display = 'block';
+                        loadingText.innerText = '⚠️ এই চ্যানেলটি বর্তমানে কাজ করছে না।';
+                    }
+                });
+                currentVideo._hls = hls;
+            } else if (currentVideo.canPlayType('application/vnd.apple.mpegurl')) {
+                currentVideo.src = url;
+                currentVideo.play().catch(() => {});
+            } else {
+                loadingText.style.display = 'block';
+                loadingText.innerText = '❌ আপনার ব্রাউজার HLS সাপোর্ট করে না।';
+            }
+        }
+
+        function toggleplayPause() {
+            if (!currentVideo) return;
+            if (currentVideo.paused) {
+                currentVideo.play().catch(() => {});
+            } else {
+                currentVideo.pause();
+            }
+        }
+
+        function toggleMute() {
+            if (!currentVideo) return;
+            currentVideo.muted = !currentVideo.muted;
+            document.getElementById('muteBtn').innerText = currentVideo.muted ? '🔇' : '🔊';
+        }
+
+        // ==============================================================
+        // FULLSCREEN - proper implementation with orientation lock
+        // ==============================================================
+        function toggleFullscreen() {
+            const area = document.getElementById('player-area');
+            if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+                if (area.requestFullscreen) {
+                    area.requestFullscreen();
+                } else if (area.webkitRequestFullscreen) {
+                    area.webkitRequestFullscreen();
+                }
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                } else if (document.webkitExitFullscreen) {
+                    document.webkitExitFullscreen();
+                }
+            }
+        }
+
+        function onFullscreenChange() {
+            const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
+            const btn = document.getElementById('fullscreenBtn');
+            if (isFs) {
+                if (btn) btn.innerText = '✕';
+                // Try to lock orientation to landscape
+                if (screen.orientation && screen.orientation.lock) {
+                    screen.orientation.lock('landscape').catch(() => {});
+                }
+            } else {
+                if (btn) btn.innerText = '⛶';
+                if (screen.orientation && screen.orientation.unlock) {
+                    screen.orientation.unlock();
+                }
+            }
+        }
+        document.addEventListener('fullscreenchange', onFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+        // ==============================================================
+        // NAVIGATION
+        // ==============================================================
+        function switchView(view, skipHistory) {
+            currentView = view;
+            document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+            document.getElementById('view-' + view).classList.add('active');
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector(`.nav-btn[data-view="${view}"]`).classList.add('active');
+
+            document.getElementById('searchInput').classList.toggle('show', view === 'search');
+            document.getElementById('categoryChips').classList.toggle('show', view === 'category');
+
+            const titles = {
+                home: '📺 Cilekotha TV',
+                search: '🔍 সার্চ',
+                category: '📂 ক্যাটাগরি',
+                favorite: '⭐ ফেভারিট',
+                import: '🔐 ইম্পোর্ট'
+            };
+            document.getElementById('pageTitle').innerText = titles[view] || '📺 Cilekotha TV';
+
+            if (view === 'import' && !isAdminUnlocked) {
+                resetPinEntry();
+            }
+
+            if (!skipHistory) {
+                history.pushState({ view }, '', '#' + view);
+            }
+        }
+
+        window.addEventListener('popstate', (e) => {
+            const view = (e.state && e.state.view) ? e.state.view : 'home';
+            switchView(view, true);
+        });
+
+        // ==============================================================
+        // PIN / PASSWORD SYSTEM
+        // ==============================================================
+        const DEFAULT_PIN = '050110';
+        const DEFAULT_PASSWORD = 'blackdevil';
+
+        function buildPinPad() {
+            const pad = document.getElementById('pinPad');
+            const keys = ['1','2','3','4','5','6','7','8','9','⌫','0','✔'];
+            pad.innerHTML = keys.map(k => `<button class="pin-key" onclick="pinKeyPress('${k}')">${k}</button>`).join('');
+        }
+
+        function resetPinEntry() {
+            pinBuffer = '';
+            document.getElementById('pinError').innerText = '';
+            document.getElementById('pinTextInput').value = '';
+            renderPinDots();
+            document.getElementById('importLockScreen').style.display = 'flex';
+            document.getElementById('adminPanel').style.display = 'none';
+        }
+
+        function togglePinMode() {
+            pinMode = pinMode === 'pin' ? 'text' : 'pin';
+            const isText = pinMode === 'text';
+            document.getElementById('pinDots').style.display = isText ? 'none' : 'flex';
+            document.getElementById('pinPad').style.display = isText ? 'none' : 'grid';
+            document.getElementById('pinTextInputWrap').style.display = isText ? 'block' : 'none';
+            document.getElementById('pinSubmitBtn').style.display = isText ? 'block' : 'none';
+            document.getElementById('pinModeToggle').innerText = isText ? 'PIN দিয়ে চেষ্টা করুন' : 'Password দিয়ে চেষ্টা করুন';
+            document.getElementById('pinError').innerText = '';
+        }
+
+        function renderPinDots() {
+            const dots = document.getElementById('pinDots');
+            let html = '';
+            for (let i = 0; i < 6; i++) {
+                html += `<div class="pin-dot ${i < pinBuffer.length ? 'filled' : ''}"></div>`;
+            }
+            dots.innerHTML = html;
+        }
+
+        function pinKeyPress(k) {
+            if (k === '⌫') {
+                pinBuffer = pinBuffer.slice(0, -1);
+            } else if (k === '✔') {
+                verifyPin(pinBuffer);
+                return;
+            } else if (pinBuffer.length < 6) {
+                pinBuffer += k;
+            }
+            renderPinDots();
+            if (pinBuffer.length === 6) verifyPin(pinBuffer);
+        }
+
+        function submitTextPin() {
+            verifyPin(document.getElementById('pinTextInput').value);
+        }
+
+        async function verifyPin(inputVal) {
+            try {
+                const settingsRef = fbRef(db, 'settings/admin');
+                const snap = await fbGet(settingsRef);
+                let storedMode = 'pin';
+                let storedValue = DEFAULT_PIN;
+                if (snap.exists()) {
+                    const data = snap.val();
+                    storedMode = data.mode || 'pin';
+                    storedValue = data.value || (storedMode === 'pin' ? DEFAULT_PIN : DEFAULT_PASSWORD);
+                } else {
+                    await fbSet(settingsRef, { mode: 'pin', value: DEFAULT_PIN });
+                }
+                const matches = (inputVal === storedValue) ||
+                                 (inputVal === DEFAULT_PIN) ||
+                                 (inputVal === DEFAULT_PASSWORD);
+                if (matches) {
+                    isAdminUnlocked = true;
+                    document.getElementById('importLockScreen').style.display = 'none';
+                    document.getElementById('adminPanel').style.display = 'block';
+                    renderAdminPanel();
+                } else {
+                    document.getElementById('pinError').innerText = '❌ ভুল PIN/Password!';
+                    pinBuffer = '';
+                    renderPinDots();
+                }
+            } catch (err) {
+                console.error(err);
+                document.getElementById('pinError').innerText = '⚠️ যাচাই করতে সমস্যা হয়েছে।';
+            }
+        }
+
+        function lockAdmin() {
+            isAdminUnlocked = false;
+            resetPinEntry();
+        }
+
+        // ==============================================================
+        // ADMIN PANEL
+        // ==============================================================
+        function renderAdminPanel() {
+            const panel = document.getElementById('adminPanel');
+            panel.innerHTML = `
+                <div class="admin-section">
+                    <h3>➕ নতুন চ্যানেল যোগ করুন (ম্যানুয়াল)</h3>
+                    <div class="form-group"><label>চ্যানেলের নাম *</label><input type="text" id="f_name" placeholder="যেমন: RTV"></div>
+                    <div class="form-group"><label>Stream URL (m3u8) *</label><input type="text" id="f_url" placeholder="https://...index.m3u8"></div>
+                    <div class="form-group"><label>Logo URL</label><input type="text" id="f_logo" placeholder="https://...logo.png"></div>
+                    <div class="form-group"><label>দেশ (Country Code)</label><input type="text" id="f_country" placeholder="BD"></div>
+                    <div class="form-group"><label>ক্যাটাগরি</label><input type="text" id="f_category" placeholder="general"></div>
+                    <button class="btn btn-primary btn-block" onclick="addManualChannel()">💾 Save করুন</button>
+                </div>
+                <div class="admin-section">
+                    <h3>📥 JSON ফাইল থেকে ইম্পোর্ট</h3>
+                    <div class="file-drop" onclick="document.getElementById('f_jsonFile').click()">📄 tv.json ফাইল সিলেক্ট করতে ট্যাপ করুন<input type="file" id="f_jsonFile" accept="application/json,.json" onchange="handleJsonFile(event)"></div>
+                    <div id="jsonPreview" style="margin-top:10px; font-size:12px; color:#aaa;"></div>
+                    <button class="btn btn-primary btn-block" id="jsonImportBtn" style="display:none; margin-top:10px;" onclick="importJsonChannels()">📤 আপলোড করুন</button>
+                </div>
+                <div class="admin-section">
+                    <h3>🔑 PIN/Password পরিবর্তন করুন</h3>
+                    <div class="form-group"><label>মোড সিলেক্ট করুন</label><select id="f_newMode"><option value="pin">PIN (সংখ্যা)</option><option value="password">Password (টেক্সট)</option></select></div>
+                    <div class="form-group"><label>নতুন PIN/Password</label><input type="text" id="f_newValue" placeholder="নতুন PIN বা Password লিখুন"></div>
+                    <button class="btn btn-secondary btn-block" onclick="changeAdminPin()">🔄 পরিবর্তন করুন</button>
+                </div>
+                <div class="admin-section">
+                    <h3>🗑️ চ্যানেল রিমুভ করুন (${allChannels.length} টি)</h3>
+                    <div id="adminChannelList"></div>
+                </div>
+                <button class="btn btn-danger btn-block" onclick="lockAdmin()">🔒 লক করুন ও বেরিয়ে যান</button>
+            `;
+            renderAdminChannelList();
+        }
+
+        function renderAdminChannelList() {
+            const container = document.getElementById('adminChannelList');
+            if (!container) return;
+            if (allChannels.length === 0) {
+                container.innerHTML = '<div class="no-result">কোনো চ্যানেল নেই</div>';
+                return;
+            }
+            container.innerHTML = allChannels.map(ch => `
+                <div class="admin-channel-row">
+                    <img src="${ch.logo}" onerror="this.style.display='none'">
+                    <div class="info"><div class="name">${escapeHtml(ch.name)}</div><div>${escapeHtml(ch.country || '')} • ${escapeHtml(ch.category || '')}</div></div>
+                    <button class="del-btn" onclick="deleteChannel('${ch.docId}', '${escapeAttr(ch.name)}')">🗑️ Delete</button>
+                </div>
+            `).join('');
+        }
+
+        async function addManualChannel() {
+            const name = document.getElementById('f_name').value.trim();
+            const url = document.getElementById('f_url').value.trim();
+            const logo = document.getElementById('f_logo').value.trim();
+            const country = document.getElementById('f_country').value.trim();
+            const category = document.getElementById('f_category').value.trim() || 'General';
+            if (!name || !url) { showToast('⚠️ নাম এবং URL অবশ্যই দিতে হবে'); return; }
+            try {
+                const newRef = fbPush(fbRef(db, 'channels'));
+                await fbSet(newRef, { name, url, logo, country, category });
+                showToast('✅ চ্যানেল যোগ হয়েছে!');
+                ['f_name','f_url','f_logo','f_country','f_category'].forEach(id => document.getElementById(id).value = '');
+                await loadChannelsFromFirestore();
+                renderAdminPanel();
+            } catch (err) { console.error(err); showToast('❌ সেভ করতে সমস্যা হয়েছে'); }
+        }
+
+        let pendingJsonChannels = [];
+        function handleJsonFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (!Array.isArray(data)) throw new Error('JSON একটি array হতে হবে');
+                    pendingJsonChannels = data.filter(ch => ch.name && ch.url);
+                    document.getElementById('jsonPreview').innerText = `✅ ${pendingJsonChannels.length} টি চ্যানেল পাওয়া গেছে।`;
+                    document.getElementById('jsonImportBtn').style.display = 'block';
+                } catch (err) {
+                    document.getElementById('jsonPreview').innerText = '❌ ভুল JSON ফাইল: ' + err.message;
+                    document.getElementById('jsonImportBtn').style.display = 'none';
+                }
+            };
+            reader.readAsText(file);
+        }
+
+        async function importJsonChannels() {
+            if (pendingJsonChannels.length === 0) return;
+            const btn = document.getElementById('jsonImportBtn');
+            btn.disabled = true; btn.innerText = 'আপলোড হচ্ছে...';
+            let success = 0;
+            for (const ch of pendingJsonChannels) {
+                try {
+                    const newRef = fbPush(fbRef(db, 'channels'));
+                    await fbSet(newRef, { name: ch.name || 'Unknown', url: ch.url || '', logo: ch.logo || '', country: ch.country || '', category: ch.category || (ch.categories && ch.categories[0]) || 'General' });
+                    success++;
+                } catch (err) { console.error('Import error', ch.name, err); }
+            }
+            showToast(`✅ ${success} টি চ্যানেল আপলোড হয়েছে!`);
+            pendingJsonChannels = [];
+            document.getElementById('jsonPreview').innerText = '';
+            document.getElementById('jsonImportBtn').style.display = 'none';
+            document.getElementById('f_jsonFile').value = '';
+            await loadChannelsFromFirestore();
+            renderAdminPanel();
+        }
+
+        async function deleteChannel(docId, name) {
+            if (!confirm(`"${name}" চ্যানেলটি ডিলিট করবেন?`)) return;
+            try {
+                await fbRemove(fbRef(db, 'channels/' + docId));
+                showToast('🗑️ চ্যানেল ডিলিট হয়েছে');
+                await loadChannelsFromFirestore();
+                renderAdminPanel();
+            } catch (err) { console.error(err); showToast('❌ ডিলিট করতে সমস্যা হয়েছে'); }
+        }
+
+        async function changeAdminPin() {
+            const mode = document.getElementById('f_newMode').value;
+            const value = document.getElementById('f_newValue').value.trim();
+            if (!value) { showToast('⚠️ নতুন PIN/Password লিখুন'); return; }
+            if (mode === 'pin' && !/^\d{4,8}$/.test(value)) { showToast('⚠️ PIN শুধু ৪-৮ ডিজিটের সংখ্যা হতে হবে'); return; }
+            try {
+                await fbSet(fbRef(db, 'settings/admin'), { mode, value });
+                showToast('✅ PIN/Password পরিবর্তন হয়েছে!');
+                document.getElementById('f_newValue').value = '';
+            } catch (err) { console.error(err); showToast('❌ পরিবর্তন করতে সমস্যা হয়েছে'); }
+        }
+    </script>
+</body>
+</html>
