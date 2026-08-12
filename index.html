@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>স্মার্ট টিভি প্লেয়ার</title>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background: #0d0d0d;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #header {
+            background: #1a1a1a;
+            padding: 10px 15px;
+            border-bottom: 2px solid #e50914;
+            z-index: 10;
+            flex-shrink: 0;
+        }
+        #header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 8px;
+        }
+        #header h1 {
+            font-size: 20px;
+            color: #e50914;
+        }
+        #searchInput {
+            display: block;
+            width: 100%;
+            padding: 10px 15px;
+            border-radius: 20px;
+            border: none;
+            background: #333;
+            color: #fff;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        #searchInput::placeholder {
+            color: #aaa;
+        }
+        #header span {
+            font-size: 13px;
+            color: #aaa;
+            white-space: nowrap;
+        }
+
+        /* ফিল্টার বার */
+        #filter-bar {
+            background: #111;
+            padding: 8px 15px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            align-items: center;
+            border-bottom: 1px solid #333;
+            flex-shrink: 0;
+        }
+        #filter-bar select {
+            padding: 6px 12px;
+            border-radius: 20px;
+            border: 1px solid #444;
+            background: #222;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+            cursor: pointer;
+        }
+        #filter-bar select option {
+            background: #222;
+        }
+        #filter-bar .clear-btn {
+            background: #e50914;
+            color: #fff;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        #filter-bar .select-btn {
+            background: #1f7a1f;
+            color: #fff;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        #filter-bar .save-btn {
+            background: #0d6efd;
+            color: #fff;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        #filter-bar .save-btn:disabled {
+            background: #444;
+            cursor: not-allowed;
+        }
+        #selectedCount {
+            font-size: 12px;
+            color: #7CFC00;
+        }
+
+        #player-area {
+            background: #000;
+            width: 100%;
+            max-height: 40vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            flex-shrink: 0;
+        }
+        #player-area video {
+            width: 100%;
+            max-height: 40vh;
+            background: #000;
+            outline: none;
+        }
+        #loading-text {
+            position: absolute;
+            color: #ccc;
+            font-size: 16px;
+            text-align: center;
+            padding: 10px;
+        }
+
+        #channel-list-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px 12px;
+            background: #141414;
+        }
+        #channel-list-container::-webkit-scrollbar {
+            width: 5px;
+        }
+        #channel-list-container::-webkit-scrollbar-thumb {
+            background: #e50914;
+            border-radius: 10px;
+        }
+
+        .channel-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 12px;
+            margin-bottom: 4px;
+            background: #1e1e1e;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            border-left: 3px solid transparent;
+        }
+        .channel-item:hover {
+            background: #2a2a2a;
+            border-left-color: #e50914;
+        }
+        .channel-item.selected {
+            background: #123312;
+            border-left-color: #1f7a1f;
+        }
+        .channel-item .check {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+            accent-color: #1f7a1f;
+        }
+        .channel-item img {
+            width: 35px;
+            height: 35px;
+            object-fit: contain;
+            background: #fff;
+            border-radius: 4px;
+            padding: 2px;
+        }
+        .channel-item .info {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            flex: 1;
+        }
+        .channel-item .name {
+            font-weight: 600;
+            font-size: 15px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .channel-item .meta {
+            font-size: 11px;
+            color: #aaa;
+            display: flex;
+            gap: 10px;
+        }
+        .channel-item .meta span {
+            background: #2a2a2a;
+            padding: 0 8px;
+            border-radius: 10px;
+        }
+        .no-result {
+            color: #aaa;
+            text-align: center;
+            padding: 40px;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <div id="header-top">
+            <h1>📺 টিভি</h1>
+            <span id="countDisplay">লোড হচ্ছে...</span>
+        </div>
+        <input type="text" id="searchInput" placeholder="🔍 চ্যানেল খুঁজুন..." oninput="filterChannels()">
+    </div>
+
+    <!-- ফিল্টার ড্রপডাউন -->
+    <div id="filter-bar">
+        <select id="countryFilter" onchange="filterChannels()">
+            <option value="">🌍 সব দেশ</option>
+        </select>
+        <select id="categoryFilter" onchange="filterChannels()">
+            <option value="">📂 সব ক্যাটাগরি</option>
+        </select>
+        <button class="clear-btn" onclick="clearFilters()">✕ রিসেট</button>
+        <button class="select-btn" onclick="toggleSelectAll()">☑ সব সিলেক্ট/আনসিলেক্ট</button>
+        <button class="save-btn" id="saveBtn" onclick="saveSelectedAsJson()" disabled>📥 Save tv.json (0)</button>
+        <span id="selectedCount"></span>
+    </div>
+
+    <div id="player-area">
+        <video id="videoPlayer" controls autoplay muted playsinline></video>
+        <div id="loading-text">📡 চ্যানেল সিলেক্ট করুন</div>
+    </div>
+
+    <div id="channel-list-container">
+        <div id="channelList"></div>
+    </div>
+
+    <script>
+        let allChannels = [];
+        let currentVideo = document.getElementById('videoPlayer');
+        let loadingText = document.getElementById('loading-text');
+
+        // চ্যানেল আইডি দিয়ে সিলেকশন ট্র্যাক করা হয় (সেট)
+        let selectedIds = new Set();
+
+        const CHANNELS_URL = 'https://iptv-org.github.io/api/channels.json';
+        const STREAMS_URL = 'https://iptv-org.github.io/api/streams.json';
+        const LOGOS_URL = 'https://iptv-org.github.io/api/logos.json';
+
+        // ১. ডেটা লোড ও মার্জ
+        async function loadData() {
+            try {
+                document.getElementById('countDisplay').innerText = 'ডেটা আনছি...';
+
+                const [channelsRes, streamsRes, logosRes] = await Promise.all([
+                    fetch(CHANNELS_URL),
+                    fetch(STREAMS_URL),
+                    fetch(LOGOS_URL)
+                ]);
+
+                const channels = await channelsRes.json();
+                const streams = await streamsRes.json();
+                const logos = await logosRes.json();
+
+                // চ্যানেল আইডি অনুযায়ী প্রথম valid লোগো বেছে নেওয়া (fallback হিসেবে)
+                const logoMap = {};
+                logos.forEach(l => {
+                    if (l.channel && l.url && !logoMap[l.channel]) {
+                        logoMap[l.channel] = l.url;
+                    }
+                });
+
+                const channelMap = {};
+                channels.forEach(ch => {
+                    channelMap[ch.id] = ch;
+                });
+
+                const merged = [];
+                streams.forEach(stream => {
+                    const channel = channelMap[stream.channel];
+                    if (channel && stream.url) {
+                        merged.push({
+                            uid: channel.id + '::' + stream.url, // ইউনিক আইডি (সিলেকশনের জন্য)
+                            id: channel.id,
+                            name: channel.name || channel.id,
+                            logo: channel.logo || logoMap[channel.id] || '',
+                            url: stream.url,
+                            country: channel.country || '', // দেশের কোড (BD, IN, US)
+                            categories: channel.categories || [], // অ্যারে
+                            primaryCategory: (channel.categories && channel.categories.length > 0) ? channel.categories[0] : 'General'
+                        });
+                    }
+                });
+
+                allChannels = merged.sort(() => Math.random() - 0.5);
+
+                // ফিল্টার অপশনগুলো পপুলেট করুন
+                populateFilters();
+
+                document.getElementById('countDisplay').innerText = `📡 ${allChannels.length} টি চ্যানেল`;
+                renderChannels(allChannels);
+
+                if (allChannels.length > 0) {
+                    playChannel(allChannels[0]);
+                }
+
+            } catch (error) {
+                console.error('Error:', error);
+                document.getElementById('countDisplay').innerText = '⚠️ লোড ব্যর্থ!';
+                document.getElementById('channelList').innerHTML = '<div class="no-result">ইন্টারনেট চেক করুন বা রিফ্রেশ দিন।</div>';
+            }
+        }
+
+        // ২. ড্রপডাউনে দেশ ও ক্যাটাগরি পপুলেট করা
+        function populateFilters() {
+            const countries = new Set();
+            const categories = new Set();
+
+            allChannels.forEach(ch => {
+                if (ch.country) countries.add(ch.country);
+                if (ch.categories) {
+                    ch.categories.forEach(cat => categories.add(cat));
+                }
+            });
+
+            // দেশ সিলেক্ট
+            const countrySelect = document.getElementById('countryFilter');
+            countrySelect.innerHTML = '<option value="">🌍 সব দেশ</option>';
+            const sortedCountries = Array.from(countries).sort();
+            sortedCountries.forEach(code => {
+                countrySelect.innerHTML += `<option value="${code}">${code}</option>`;
+            });
+
+            // ক্যাটাগরি সিলেক্ট
+            const categorySelect = document.getElementById('categoryFilter');
+            categorySelect.innerHTML = '<option value="">📂 সব ক্যাটাগরি</option>';
+            const sortedCategories = Array.from(categories).sort();
+            sortedCategories.forEach(cat => {
+                const displayCat = cat.charAt(0).toUpperCase() + cat.slice(1);
+                categorySelect.innerHTML += `<option value="${cat}">${displayCat}</option>`;
+            });
+        }
+
+        // ৩. ফিল্টার লজিক (সার্চ + দেশ + ক্যাটাগরি)
+        function getCurrentFilteredList() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase().trim();
+            const country = document.getElementById('countryFilter').value;
+            const category = document.getElementById('categoryFilter').value;
+
+            return allChannels.filter(ch => {
+                if (searchTerm && !ch.name.toLowerCase().includes(searchTerm)) return false;
+                if (country && ch.country !== country) return false;
+                if (category) {
+                    if (!ch.categories || !ch.categories.includes(category)) return false;
+                }
+                return true;
+            });
+        }
+
+        function filterChannels() {
+            const filtered = getCurrentFilteredList();
+            renderChannels(filtered);
+            document.getElementById('countDisplay').innerText = `📡 ${filtered.length} টি চ্যানেল`;
+
+            if (filtered.length > 0) {
+                playChannel(filtered[0]);
+            } else {
+                loadingText.style.display = 'block';
+                loadingText.innerText = '😢 মিলছে না! ফিল্টার রিসেট করুন।';
+                currentVideo.removeAttribute('src');
+                if (currentVideo._hls) {
+                    currentVideo._hls.destroy();
+                }
+            }
+        }
+
+        function clearFilters() {
+            document.getElementById('searchInput').value = '';
+            document.getElementById('countryFilter').value = '';
+            document.getElementById('categoryFilter').value = '';
+            filterChannels();
+        }
+
+        // ৪. চ্যানেল লিস্ট রেন্ডার (এখন চেকবক্স সহ)
+        function renderChannels(channels) {
+            const container = document.getElementById('channelList');
+            if (channels.length === 0) {
+                container.innerHTML = '<div class="no-result">কোনো চ্যানেল খুঁজে পাওয়া যায়নি 😢</div>';
+                return;
+            }
+
+            let html = '';
+            channels.forEach((channel, index) => {
+                const logo = channel.logo ?
+                    `<img src="${channel.logo}" alt="logo" onerror="this.style.display='none'">` :
+                    `<img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23e50914'/%3E%3Ctext x='20' y='65' font-size='40' fill='white' font-weight='bold'%3ETV%3C/text%3E%3C/svg%3E" alt="default">`;
+
+                const countryDisplay = channel.country || 'N/A';
+                const catDisplay = channel.primaryCategory || 'General';
+                const isChecked = selectedIds.has(channel.uid) ? 'checked' : '';
+                const isSelectedClass = selectedIds.has(channel.uid) ? 'selected' : '';
+
+                html += `
+                    <div class="channel-item ${isSelectedClass}" data-index="${index}" id="item-${index}">
+                        <input type="checkbox" class="check" ${isChecked}
+                               onclick="event.stopPropagation(); toggleSelect('${channel.uid}', ${index})">
+                        <div onclick="playChannelByIndex(${index})" style="display:flex; align-items:center; gap:12px; flex:1; min-width:0;">
+                            ${logo}
+                            <div class="info">
+                                <span class="name">${channel.name}</span>
+                                <div class="meta">
+                                    <span>${countryDisplay}</span>
+                                    <span>${catDisplay}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            });
+            container.innerHTML = html;
+        }
+
+        // ৫. সিলেকশন টগল করা (একটা চ্যানেল)
+        function toggleSelect(uid, index) {
+            if (selectedIds.has(uid)) {
+                selectedIds.delete(uid);
+            } else {
+                selectedIds.add(uid);
+            }
+            const item = document.getElementById('item-' + index);
+            if (item) item.classList.toggle('selected');
+            updateSaveButton();
+        }
+
+        // ৬. বর্তমানে দেখানো (ফিল্টার করা) লিস্টের সব সিলেক্ট/আনসিলেক্ট
+        function toggleSelectAll() {
+            const filtered = getCurrentFilteredList();
+            const allSelected = filtered.every(ch => selectedIds.has(ch.uid));
+
+            filtered.forEach(ch => {
+                if (allSelected) {
+                    selectedIds.delete(ch.uid);
+                } else {
+                    selectedIds.add(ch.uid);
+                }
+            });
+
+            renderChannels(filtered);
+            updateSaveButton();
+        }
+
+        function updateSaveButton() {
+            const btn = document.getElementById('saveBtn');
+            const countSpan = document.getElementById('selectedCount');
+            btn.innerText = `📥 Save tv.json (${selectedIds.size})`;
+            btn.disabled = selectedIds.size === 0;
+            countSpan.innerText = selectedIds.size > 0 ? `${selectedIds.size} টি সিলেক্টেড` : '';
+        }
+
+        // ৭. সিলেক্ট করা চ্যানেলগুলো tv.json হিসেবে ডাউনলোড করা
+        function saveSelectedAsJson() {
+            if (selectedIds.size === 0) return;
+
+            const selectedChannels = allChannels
+                .filter(ch => selectedIds.has(ch.uid))
+                .map(ch => ({
+                    name: ch.name,
+                    logo: ch.logo,
+                    url: ch.url,
+                    country: ch.country,
+                    category: ch.primaryCategory,
+                    categories: ch.categories
+                }));
+
+            const jsonStr = JSON.stringify(selectedChannels, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'tv.json';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+        }
+
+        // ৮. ভিডিও প্লেয়ার ফাংশন
+        function playChannel(channel) {
+            if (!channel || !channel.url) {
+                loadingText.style.display = 'block';
+                loadingText.innerText = '⚠️ এই চ্যানেলের লিংক নেই।';
+                return;
+            }
+
+            loadingText.style.display = 'none';
+            const url = channel.url;
+
+            if (Hls.isSupported()) {
+                if (currentVideo._hls) {
+                    currentVideo._hls.destroy();
+                }
+                const hls = new Hls({
+                    enableWorker: true,
+                    lowLatencyMode: true,
+                });
+                hls.loadSource(url);
+                hls.attachMedia(currentVideo);
+                hls.on(Hls.Events.MANIFEST_PARSED, function() {
+                    currentVideo.play().catch(e => console.log('Auto-play blocked'));
+                });
+                hls.on(Hls.Events.ERROR, function(event, data) {
+                    if (data.fatal) {
+                        loadingText.style.display = 'block';
+                        loadingText.innerText = '⚠️ এই চ্যানেলটি বর্তমানে কাজ করছে না। অন্যটি বেছে নিন।';
+                        currentVideo.removeAttribute('src');
+                    }
+                });
+                currentVideo._hls = hls;
+            } else if (currentVideo.canPlayType('application/vnd.apple.mpegurl')) {
+                currentVideo.src = url;
+                currentVideo.play().catch(e => console.log('Auto-play blocked'));
+            } else {
+                loadingText.style.display = 'block';
+                loadingText.innerText = '❌ আপনার ব্রাউজার HLS সাপোর্ট করে না।';
+            }
+        }
+
+        function playChannelByIndex(index) {
+            const filteredChannels = getCurrentFilteredList();
+            if (filteredChannels && filteredChannels[index]) {
+                playChannel(filteredChannels[index]);
+                document.getElementById('player-area').scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+
+        window.onload = loadData;
+    </script>
+</body>
+</html>
