@@ -263,49 +263,27 @@
         // চ্যানেল আইডি দিয়ে সিলেকশন ট্র্যাক করা হয় (সেট)
         let selectedIds = new Set();
 
-        const CHANNELS_URL = 'https://github.com/blackdevil12-cyber/TV-Channel-Auto-Collect-/blob/main/channels_ind_bd.json';
-        const STREAMS_URL = 'https://iptv-org.github.io/api/streams.json';
-        const LOGOS_URL = 'https://iptv-org.github.io/api/logos.json';
+        // নিজের গিটহাব রিপোর raw JSON URL (flat array — প্রতি চ্যানেলে সরাসরি url/logo/country/categories আছে)
+        const CHANNELS_URL = 'https://raw.githubusercontent.com/blackdevil12-cyber/TV-Channel-Auto-Collect-/main/channels_ind_bd.json';
 
-        // ১. ডেটা লোড ও মার্জ
+        // ১. ডেটা লোড (এবার merge দরকার নেই, একটাই ফাইল থেকে সব ডেটা আসে)
         async function loadData() {
             try {
                 document.getElementById('countDisplay').innerText = 'ডেটা আনছি...';
 
-                const [channelsRes, streamsRes, logosRes] = await Promise.all([
-                    fetch(CHANNELS_URL),
-                    fetch(STREAMS_URL),
-                    fetch(LOGOS_URL)
-                ]);
-
-                const channels = await channelsRes.json();
-                const streams = await streamsRes.json();
-                const logos = await logosRes.json();
-
-                // চ্যানেল আইডি অনুযায়ী প্রথম valid লোগো বেছে নেওয়া (fallback হিসেবে)
-                const logoMap = {};
-                logos.forEach(l => {
-                    if (l.channel && l.url && !logoMap[l.channel]) {
-                        logoMap[l.channel] = l.url;
-                    }
-                });
-
-                const channelMap = {};
-                channels.forEach(ch => {
-                    channelMap[ch.id] = ch;
-                });
+                const res = await fetch(CHANNELS_URL);
+                const channels = await res.json();
 
                 const merged = [];
-                streams.forEach(stream => {
-                    const channel = channelMap[stream.channel];
-                    if (channel && stream.url) {
+                channels.forEach((channel, i) => {
+                    if (channel && channel.url) {
                         merged.push({
-                            uid: channel.id + '::' + stream.url, // ইউনিক আইডি (সিলেকশনের জন্য)
-                            id: channel.id,
-                            name: channel.name || channel.id,
-                            logo: channel.logo || logoMap[channel.id] || '',
-                            url: stream.url,
-                            country: channel.country || '', // দেশের কোড (BD, IN, US)
+                            uid: (channel.id || channel.name || i) + '::' + channel.url, // ইউনিক আইডি (সিলেকশনের জন্য)
+                            id: channel.id || channel.name,
+                            name: channel.name || channel.id || 'Unknown',
+                            logo: channel.logo || '',
+                            url: channel.url,
+                            country: channel.country || '', // দেশের কোড (BD, IN)
                             categories: channel.categories || [], // অ্যারে
                             primaryCategory: (channel.categories && channel.categories.length > 0) ? channel.categories[0] : 'General'
                         });
@@ -401,7 +379,7 @@
             filterChannels();
         }
 
-        // ৪. চ্যানেল লিস্ট রেন্ডার (এখন চেকবক্স সহ)
+        // ৪. চ্যানেল লিস্ট রেন্ডার (চেকবক্স সহ)
         function renderChannels(channels) {
             const container = document.getElementById('channelList');
             if (channels.length === 0) {
@@ -477,7 +455,7 @@
             countSpan.innerText = selectedIds.size > 0 ? `${selectedIds.size} টি সিলেক্টেড` : '';
         }
 
-        // ৭. সিলেক্ট করা চ্যানেলগুলো tv.json হিসেবে ডাউনলোড করা
+        // ৭. সিলেক্ট করা চ্যানেলগুলো tv.json হিসেবে ডাউনলোড করা (স্ট্রাকচার আগের মতোই)
         function saveSelectedAsJson() {
             if (selectedIds.size === 0) return;
 
